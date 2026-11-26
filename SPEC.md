@@ -1,7 +1,7 @@
 # SPEC.md
 ## Rocket Motor Thrust Curve Plotter
 
-**Status:** Draft v1
+**Status:** v1.1 — V1 feature set complete; Foundation Hardening (Section 11) in progress before V2
 **Owner:** Project Lead / Coordinator (design, direction, and project management)
 **Purpose of this document:** Single source of truth for what this application is, what it does, and how it should be built. Intended to guide AI-assisted development and any future contributors.
 
@@ -9,13 +9,13 @@
 
 ## 1. Overview
 
-The Rocket Motor Thrust Curve Plotter is an open-source application for amateur rocketry hobbyists to analyze static-fire test data from experimental/amateur rocket motors. Its core purpose is to plot **Thrust vs. Time** curves from test data (CSV/Excel), organize tests into "models" of identically-built motors (grouped under impulse-based motor "classes"), compute standard motor performance metrics, and export results in formats usable by common rocketry simulation tools.
+The Rocket Motor Thrust Curve Plotter is an open-source application for amateur rocketry hobbyists to analyze static-fire test data from experimental/amateur rocket motors. Its core purpose is to plot **Thrust vs. Time** curves from test data (CSV/Excel, and later RASP `.eng` / RockSim `.rse` motor files), organize tests into "models" of identically-built motors (grouped under impulse-based motor "classes"), compute standard motor performance metrics, and export results in formats usable by common rocketry simulation tools.
 
 The application ships as a single codebase with two deployment targets:
 - A **web app**, usable directly in the browser
 - A **downloadable desktop app** (Windows/Mac/Linux), for offline use, faster local processing, and full local file access
 
-It is developed and released as **open source**.
+It is developed and released as **open source** (MIT license).
 
 ---
 
@@ -34,6 +34,7 @@ It is developed and released as **open source**.
 | **Motor Classification** | The standard amateur/commercial rocketry letter class (e.g., "G", "H") derived from Total Impulse banding. |
 | **Thrust Coefficient (Cf)** | A dimensionless measure of nozzle efficiency, relating thrust to chamber pressure and nozzle throat area. |
 | **Mass Flow Rate (ṁ)** | The mass of solid propellant converted into exhaust gas per second (kg/s), given by ṁ = ρₚ · A_b · r, where ρₚ is propellant density, A_b is burn surface area, and r is propellant burn rate. |
+| **Diagnostic** | A message shown to the user about a problem or noteworthy condition found while importing or analyzing a file. Three severities: **Error** (blocks the action), **Warning** (the user may continue after confirming), **Notice** (information only). See Section 6. |
 
 ---
 
@@ -42,13 +43,24 @@ It is developed and released as **open source**.
 Features are grouped into build phases. Each phase should be a functioning, demoable milestone.
 
 ### MVP (V1)
-- Import a single test file (CSV or Excel)
+- Import test files (CSV or Excel); each imported file becomes its own test in the list
 - CSV/Excel import mapping wizard
-- Plot Thrust vs. Time for that single test
+- Plot Thrust vs. Time for the selected test
 - Trim/crop tool: applied to every imported test, not just anomalous ones. If the thrust signal crosses upward through the 5% peak-thrust threshold exactly once (a clean test), the app automatically applies a trim window of [ignition time − 2s, burnout time + 2s], clamped to the recorded data bounds, with no user prompt. If it crosses upward more than once (indicating a pre-ignition spike or other anomaly), the trim tool opens automatically and requires the user to confirm a range before the test is added. In both cases, the trim range can be reopened and manually adjusted at any time via a "Trim…" control, with dragable boundary handles or numeric input. Once set, only data inside the trim window is used for plotting and all calculations — data outside the trim window is excluded entirely, not just visually hidden
 - Calculate and display: Total Impulse, Peak Thrust, Average Thrust, Burn Time, Motor Classification, Motor Designation
 - Flat (non-hierarchical) list of imported test files, with the ability to remove/delete an imported test from the list
 - Basic dark theme only
+
+### Foundation Phase — Hardening Before V2 (Slices 0–7)
+Between V1 and V2 the import and detection paths are hardened so that V2 is built on a reliable base. No new analysis features are added in this phase; the goal is that any reasonable test-data file either imports correctly or fails with a clear, actionable explanation. Scope, slice order, and status are tracked in **Section 11**. Summary:
+- **Slice 0 — Safety net:** error boundary, central error/diagnostic catalogue, automated tests and CI, crash fixes
+- **Slice 1 — Text reader:** robust parsing of delimited text (CSV/TSV/TXT/DAT/LOG): encodings, delimiters, quoting, headers, metadata lines
+- **Slice 2 — Mapping wizard:** time modes and units, thrust units and calibration, preview, sanity report
+- **Slice 3 — Excel:** sheet selection, serial dates, sparse rows, spreadsheet-library review
+- **Slice 4 — Detection & trim:** robust burn detection, baseline handling, multi-burn files, touch-friendly trim handles
+- **Slice 5 — Scale:** large-file handling, background parsing, downsampled plotting
+- **Slice 6 — Saved mappings:** reuse a column mapping for files with the same layout
+- **Slice 7 — Motor files:** RASP `.eng` and RockSim `.rse` import (deliberately last, after all CSV/Excel work is solid)
 
 ### V2 — Models, Classes & Multi-Plot
 - Group tests into models
@@ -70,7 +82,7 @@ Features are grouped into build phases. Each phase should be a functioning, demo
 - Test metadata panel (batch #, ambient temp, casing serial, date, ejection delay), searchable/filterable — the ejection delay field, once set, extends V1's Motor Designation with a `-<delay>` suffix (e.g., "C6" becomes "C6-3"), used in the batch report/PDF export
 - Crosshair ruler lines + dotted-border point tooltip
 - Settings panel: dark theme, HSV color-square picker for the 16 test colors, sustained-threshold minimum duration (default 50ms) with on/off toggle, peak-thrust threshold percentage (default 5%) used for ignition/burnout/Burn Time detection and shared by Overlay Normalization and the auto-trim/anomaly-detection logic
-- Export to simulation-compatible formats (OpenRocket `.eng` / `.rse`)
+- Export to simulation-compatible formats (OpenRocket `.eng` / `.rse`) — *export*; motor-file *import* arrives earlier, in Foundation Slice 7
 - Batch report export (PDF summary per model)
 - Comparison mode across models (overlay averages from different models)
 
@@ -78,13 +90,33 @@ Features are grouped into build phases. Each phase should be a functioning, demo
 - User accounts / cloud sync / multi-user collaboration
 - Real-time data acquisition from test stands (this is a post-processing/analysis tool, not a DAQ system)
 - Flight simulation itself (the app exports data *to* simulators; it does not simulate flights)
-- Mobile app versions
+- Native mobile app versions (the web app should still work with touch input — see Section 6)
 
 ---
 
 ## 4. Data Model
 
-### Test
+### Test — current implementation (V1 / Foundation Phase)
+```
+Test {
+  id: string
+  name: string
+  time: number[]                 // seconds, full untrimmed data (always converted to seconds on import)
+  thrust: number[]               // Newtons, full untrimmed data (always converted to newtons on import)
+  trimRange: { start: number, end: number } | null   // active window; null = no trim applied
+  source?: {                     // added in Foundation Slice 2 — how the data was interpreted on import
+    originalTimeUnit: string     // e.g. "s", "ms", "clock timestamp", "sample index"
+    originalThrustUnit: string   // e.g. "N", "lbf", "kgf", "voltage"
+    sampleRateHz?: number        // if time was synthesized from a sample rate
+    calibration?: { factor: number, offset: number }
+    baselineOffset?: number      // value subtracted as tare, in newtons
+    rowsDropped: number          // rows discarded as unreadable, with reasons logged as diagnostics
+  }
+}
+```
+`time` and `thrust` are parallel arrays of equal length. All calculations use only the data inside `trimRange` (see `applyTrim`).
+
+### Test — target model (V2 onward)
 ```
 Test {
   id: string
@@ -105,6 +137,7 @@ Test {
   excludedFromAverage: boolean  // for manual/outlier exclusion
 }
 ```
+The move from parallel arrays to `rawData` point objects (and the addition of the fields above) happens when V2 begins; the Foundation Phase keeps the array form.
 
 ### Model
 ```
@@ -148,7 +181,7 @@ Metrics {
 
 ## 5. Calculations Reference
 
-> These formulas must be implemented exactly as specified to avoid ambiguity. All time values in seconds, thrust in Newtons, pressure in Pascals (or as consistently defined).
+> These formulas must be implemented exactly as specified to avoid ambiguity. All time values in seconds, thrust in Newtons, pressure in Pascals (or as consistently defined). Data imported in other units is converted on import (see Section 7), so everything downstream of the import stage works only in these units.
 
 **Burn-window scoping:** unless stated otherwise, every metric below is computed using only the data points between ignition and burnout (the "burn window" — see `getBurnWindow` in the reference implementation), not the full `trimRange`. A trim range may legitimately include a few seconds of padding before ignition and after burnout for visual/contextual purposes (see Auto-trimming below); that padding must never be included in any metric's calculation. This applies equally to metrics not yet implemented (Action Time, Specific Impulse, Peak/Average Chamber Pressure, Thrust Coefficient, Mass Flow Rate) once they are built.
 
@@ -158,7 +191,7 @@ Metrics {
 - **Burn Time** = duration between the first and last time the thrust crosses a defined threshold (commonly 5% of Peak Thrust), rising and falling edge
 - **Action Time** = duration between ignition (first non-zero/threshold thrust) and effective thrust termination (may use a lower tail-off threshold than Burn Time)
 - **Specific Impulse (Isp)** = Total Impulse ÷ (Propellant Weight × g₀), where g₀ = 9.80665 m/s² — requires propellant mass as an input field per test/model
-- **Motor Classification** = standard NAR/Tripoli impulse lettering, where each class letter represents a doubling of impulse range starting at Total Impulse = 1.25 Ns (Class A upper bound), e.g., A: 1.26–2.50 Ns, B: 2.51–5.00 Ns, etc.
+- **Motor Classification** = standard NAR/Tripoli impulse lettering, where each class letter represents a doubling of impulse range starting at Total Impulse = 1.25 Ns (Class A upper bound), e.g., A: 1.26–2.50 Ns, B: 2.51–5.00 Ns, etc. The implementation also labels the two sub-A bands below 1.25 Ns (1/4A and 1/2A).
 - **Motor Designation** = `<Motor Classification letter><Average Thrust, rounded to the nearest whole Newton>` (V1), e.g. "C6" for a Class C motor averaging ~6N of thrust. Once `metadata.ejectionDelay` is available (V4, via the Test Metadata Panel), it is appended as `-<delay in seconds>` (e.g., "C6-3"), matching the standard hobby-rocketry motor designation convention. The delay is never calculated from thrust-curve data — it is entered by the user, since it depends on the ejection charge rather than the propellant burn.
 - **Peak / Average Chamber Pressure** = max / mean of recorded pressure channel over the burn window, if present
 - **Thrust Coefficient (Cf)** = Thrust ÷ (Chamber Pressure × Nozzle Throat Area), evaluated over the burn window — requires nozzle throat area as a known input
@@ -170,11 +203,18 @@ All thresholds (e.g., the 5% peak-thrust cutoff used for ignition/burnout/Burn T
 
 **Sustained-threshold requirement (ignition/burn-start detection):** a threshold crossing (e.g., for Burn Time or Action Time start) only counts as valid once the thrust signal remains above the threshold continuously for a minimum duration (default: 50ms), rather than triggering on the first instant it crosses. This prevents brief rig noise, load-cell transients, or clamp-release spikes from being mistaken for ignition. This minimum duration is configurable in the Settings panel (V4) and can be disabled entirely (reverting to instant-crossing detection) if the user prefers.
 
-**Auto-trimming and detecting when a manual trim is needed:** the app counts only *upward* crossings of the 5% peak-thrust threshold (thrust rising from below the threshold to above it) — downward crossings (thrust falling back below threshold) are not counted for this check, since every normal test has exactly one upward crossing (ignition) and one downward crossing (burnout). 
-- If a test has **exactly one** upward crossing (a clean test), the app automatically applies a trim window of `[ignition time − 2s, burnout time + 2s]`, clamped to the recorded data bounds — no user prompt is required, and the test proceeds directly to plotting/metrics using this auto-trimmed range.
+**Auto-trimming and detecting when a manual trim is needed (V1 behavior):** the app counts only *upward* crossings of the 5% peak-thrust threshold (thrust rising from below the threshold to above it) — downward crossings (thrust falling back below threshold) are not counted for this check, since every normal test has exactly one upward crossing (ignition) and one downward crossing (burnout). 
+- If a test has **exactly one** upward crossing (a clean test; a recording that already starts above the threshold has zero upward crossings and is treated the same way), the app automatically applies a trim window of `[ignition time − 2s, burnout time + 2s]`, clamped to the recorded data bounds — no user prompt is required, and the test proceeds directly to plotting/metrics using this auto-trimmed range.
 - If a test has **more than one** upward crossing, this indicates an anomaly (e.g., a pre-ignition spike), and the app automatically opens the manual trim/crop tool, requiring the user to confirm a data window before the test is added.
 - In either case, the resulting trim range can be reopened and manually readjusted at any time via a "Trim…" control, pre-filled with the test's current range.
 - The 2-second padding value and the 5% threshold ratio are both intended to be configurable in the Settings panel (V4); V1 uses fixed defaults for both.
+
+**Burn-detection robustness (Foundation Slice 4 — supersedes the crossing count above once implemented):** simple crossing counts misfire on real load-cell data (noisy tail-off hovering near the threshold, pre-ignition spikes taller than the burn, baseline offsets, pulse-mode files with many firings). The detection step is therefore refined as follows; exact numeric defaults are fixed during implementation and recorded in Section 11:
+- **Hysteresis:** a burn starts when thrust rises above the threshold and is sustained; thrust must fall back below a lower re-arm level (a fraction of the threshold) before another burn can be detected, so tail-off noise does not create false extra burns.
+- **Baseline-aware threshold:** the threshold is measured above the pre-ignition baseline (estimated from the quiet portion before ignition), not above zero.
+- **Spike-resistant peak:** the peak used to set the threshold ignores isolated spikes shorter than the sustained-threshold duration.
+- **Multiple burns:** if more than one sustained burn is detected, the user chooses which burn to analyze instead of the whole file being treated as one anomalous test.
+- **Reasoned failures:** when no burn can be analyzed, the result carries a specific reason (no burn found, only spikes found, burn too short, recording ends before burnout) rather than a bare "not enough data".
 
 When per-test noise filtering (V3) is enabled for a given test, filtering is applied to the raw signal first, and all metrics above are then calculated from the filtered curve rather than the raw one, for that test.
 
@@ -203,13 +243,28 @@ When per-test noise filtering (V3) is enabled for a given test, filtering is app
 ### Themes
 - Light and dark mode, toggle in settings
 
+### Diagnostics & error display (Foundation Phase)
+- Every problem found while importing or analyzing a file is shown as a **Diagnostic** with one of three severities: **Error** (blocks the action; red), **Warning** (the user may continue after confirming; amber), **Notice** (information only; neutral).
+- Every message states *what* happened, *where* (row, column, or time, when known), the *likely cause*, and *what to try*. Technical details sit behind a collapsible "Details" control.
+- The app must never silently ignore a problem and must never show a blank page: an application-level error boundary catches unexpected failures, shows a clear message, keeps the user's other tests intact, and offers a "Copy details" control for bug reports.
+- All message wording lives in one central catalogue (not scattered through the UI code), and automated tests assert on message codes rather than wording.
+- Interactive controls (e.g., trim handles) must work with touch input as well as mouse, and long file names must wrap or truncate rather than overflow their panels.
+
 ---
 
 ## 7. File Formats
 
 ### Import
-- CSV and Excel (`.xlsx`) accepted
-- Import mapping wizard: user maps file columns to Time / Thrust / Pressure (optional) / other fields on first import of a new file layout; mapping can be saved/reused for future files with the same layout
+- **Delimited text:** `.csv`, `.tsv`, `.txt`, `.dat`, `.log` (Foundation Slice 1). Handled: UTF-8 / UTF-16 / Windows-1252 encodings with or without a byte-order mark; any line-ending style; comma, semicolon, tab, pipe or space-run delimiters (auto-detected); quoted fields; decimal commas and thousands separators; Unicode minus signs; sentinel values such as `nan`, `ovf`, `--`; comment and metadata lines above or below the table; header rows with optional units rows; both layouts where columns are variables (long) and where rows are variables (wide).
+- **Excel:** `.xlsx`, `.xls`, `.xlsm` (Foundation Slice 3). Sheet selection (default: the sheet with the most numeric data), Excel date/time serial values, merged or blank header cells, sparse rows.
+- **Motor files:** RASP `.eng` and RockSim `.rse` import (Foundation Slice 7, after all CSV/Excel work). These carry a thrust curve plus motor metadata and are read into the same pipeline.
+- **Import mapping wizard** (Foundation Slice 2): the user maps file columns to Time / Thrust / Pressure (optional) / other fields. The wizard suggests a mapping from header names and column statistics, shows a preview of the first and last rows, and shows a sanity report (sample count, duration, sample rate, ranges, and every assumption made) before the test is added.
+  - **Time:** seconds, milliseconds, microseconds, minutes; clock timestamps in common date/time layouts (including time-only, `mm:ss.fff`, and AM/PM); Unix epoch; Excel serial times; or no time column at all, with a user-supplied sample rate or time step. Always converted to seconds.
+  - **Thrust:** N, kN, mN, gf, kgf, lbf, ozf; or raw voltage / ADC counts with a user-supplied calibration (factor and offset). Unit hints in column headers (e.g. `thrust_lbf`) pre-select the unit. Always converted to newtons. Options to flip sign (compression load cells) and subtract a baseline/tare offset.
+  - **Pressure (optional):** bar, Pa, kPa, MPa, psi, atm; stored with the test and used from V3.
+  - **Row handling:** time and thrust are kept paired row by row; rows with unreadable values are dropped together, with a count and reason reported. Time anomalies (duplicates, backwards time, resets, gaps) are detected and reported.
+  - **Saved mappings** (Foundation Slice 6): a mapping can be saved and reused for future files with the same layout.
+- **Principle:** the importer never guesses silently. When it is not confident, it asks; when it makes an assumption, it says so (Section 6, Diagnostics).
 
 ### Export
 - **OpenRocket-compatible motor file**: RASP `.eng` format (simple, widely supported) as the primary target; RockSim `.rse` XML format as a secondary/stretch goal
@@ -226,9 +281,35 @@ When per-test noise filtering (V3) is enabled for a given test, filtering is app
 | Desktop packaging | Tauri | Lightweight native wrapper around the web app; single codebase for web + desktop; smaller/faster than Electron |
 | Charting | Plotly.js | Built-in hover/crosshair behavior closely matches spec requirements; handles many overlapping series well |
 | Local data storage | IndexedDB (web) / native filesystem (Tauri desktop) | No server or user accounts required; all data stays on the user's machine |
+| Spreadsheet reading | SheetJS-based reader, to be reviewed in Foundation Slice 3 | The npm release currently in use has published security advisories; to be verified and resolved when Excel handling is reworked |
+| Testing | Vitest, run automatically by GitHub Actions on every push | Fixture-based tests for every supported file layout, so new formats cannot break old ones |
 | Report export | PDF generation library (e.g., pdf-lib or similar, TBD at implementation time) | For batch report export |
 
 No backend server is required for core functionality — all parsing, calculation, and storage happens client-side.
+
+### Code organization
+The top level of `src/` holds only the core files and the main screens. Small helper modules live in subfolders, and the code for each file family lives in its own folder so that supporting a new format never crowds `src/`.
+
+```
+src/
+├─ main.tsx  App.tsx  index.css  types.ts  utils.ts            core
+├─ FileImport.tsx  MappingWizard.tsx  TrimTool.tsx             main screens
+│  ThrustChart.tsx  MetricsPanel.tsx
+├─ components/   ErrorBoundary · DiagnosticsPanel · MappingPreview
+├─ shared/       errors (diagnostic catalogue) · safeMath
+├─ analysis/     detectBurns · baseline · downsample
+└─ import/
+   ├─ core/      format-independent steps: table locator, orientation, number
+   │             parsing, time parsing, units, column statistics, mapping
+   │             suggestion, test building, saved mappings
+   ├─ text/      CSV / TSV / TXT / DAT / LOG reader
+   ├─ excel/     Excel reader
+   ├─ eng/       RASP .eng reader                  (Slice 7)
+   ├─ rse/       RockSim .rse reader               (Slice 7)
+   └─ worker/    background parsing                (Slice 5)
+tests/           fixtures and automated tests (outside src)
+```
+Each format reader produces the same intermediate table, which the shared `import/core` steps then interpret, so adding a format means adding one folder.
 
 ---
 
@@ -237,12 +318,45 @@ No backend server is required for core functionality — all parsing, calculatio
 - What sensors do test stands actually record (thrust only, or thrust + chamber pressure)? This determines whether pressure-based metrics are real features or dead UI.
 - Is propellant mass and nozzle throat area recorded per-test or per-series (needed for Isp and Cf calculations)?
 - Confirm exact burn-time/action-time threshold conventions to use as defaults.
-- License choice for open-source release (MIT or Apache 2.0 recommended).
+- Exact numeric defaults for burn-detection hysteresis, baseline estimation and spike rejection (to be fixed during Foundation Slice 4 and recorded in Section 11).
+- Which spreadsheet-reading library to use after the Foundation Slice 3 review.
+- ~~License choice for open-source release~~ — **Resolved:** MIT.
 
 ---
 
 ## 10. Project Management Notes
 
 - Each version (Section 3) should correspond to a milestone/project board column
-- Design decisions and their rationale should be logged as they're made (architecture decisions, format choices, threshold conventions) — this documentation trail is itself a project deliverable
+- Design decisions and their rationale should be logged as they're made (architecture decisions, format choices, threshold conventions) — this documentation trail is itself a project deliverable. The running log lives in **Section 11**.
 - Repository should include: README with screenshots/demo, LICENSE, CONTRIBUTING.md, issue templates
+
+---
+
+## 11. Post-V1 Foundation Hardening (before V2)
+
+After V1 was built and exercised against real-world data, several weak points showed up in the import and detection paths. Files whose time column held timestamps instead of seconds, data in milliseconds or non-newton units, semicolon- or tab-delimited text, unusual encodings and metadata headers could not be mapped. Failures produced a generic message, or in some cases a blank page. Noisy data triggered false anomaly prompts, trim handles did not respond to touch, and there were no automated tests to catch regressions. Rather than build V2 (models, classes and multi-plot) on top of these weak points, we paused feature work to make sure we had a solid and reliable foundation first. The work is split into slices, each shipped as its own commit and recorded below. Because the app now aims to support many file types, the code for each format lives in its own folder (Section 8) so that `src` stays uncluttered.
+
+### Slice log
+
+| Slice | Scope | Status |
+|---|---|---|
+| 0 | Safety net: error boundary, diagnostic catalogue and panel, crash fixes, automated tests and CI | Planned |
+| 1 | Text reader: encoding, delimiters, quoting, headers, metadata lines, layouts | Planned |
+| 2 | Mapping wizard: time modes, thrust units and calibration, preview, sanity report | Planned |
+| 3 | Excel handling: sheet picker, serial dates, sparse rows, library review | Planned |
+| 4 | Burn detection and trim: hysteresis, baseline, multi-burn picker, touch support | Planned |
+| 5 | Large files: background parsing, progress, downsampled plotting | Planned |
+| 6 | Saved mapping presets | Planned |
+| 7 | Motor files: RASP `.eng` and RockSim `.rse` import | Planned |
+
+Each row's status changes to **Done** (with the commit hash) in the same commit that ships the slice.
+
+### Decision log
+
+| Date | Decision |
+|---|---|
+| 2026-11-26 | V1 feature set implemented (baseline commit `9c2666c`). Real-world test files exposed weak points in import and detection; feature work paused. |
+| 2026-11-26 | Foundation Phase defined as Slices 0–7, shipped one at a time. Order: safety net, text reader, mapping wizard, then Excel, detection, scale, saved mappings. |
+| 2026-11-26 | Code organization decided: core files and main screens stay at the top of `src/`; helpers go in subfolders; each file family gets its own folder under `src/import/`. |
+| 2026-11-26 | `.eng` / `.rse` import placed last (Slice 7), after all CSV/Excel compatibility work, reusing the same import pipeline. |
+| 2026-11-26 | `SPEC.md` brought up to date with V1 as built (multi-file import, array-based Test model, MIT license, sub-A classification bands). |
