@@ -4,6 +4,10 @@ import MappingWizard from './MappingWizard'
 import TrimTool from './TrimTool'
 import ThrustChart from './ThrustChart'
 import MetricsPanel from './MetricsPanel'
+import ErrorBoundary from './components/ErrorBoundary'
+import DiagnosticsPanel from './components/DiagnosticsPanel'
+import { makeDiagnostic, toDiagnostic } from './shared/errors'
+import type { Diagnostic } from './shared/errors'
 import type { ImportedFile, Test, TrimRange } from './types'
 import { countUpwardCrossings, autoTrimRange } from './utils'
 
@@ -13,25 +17,40 @@ function App() {
   const [pendingIsNew, setPendingIsNew] = useState(false)
   const [tests, setTests] = useState<Test[]>([])
   const [activeTestId, setActiveTestId] = useState<string | null>(null)
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
 
   const activeTest = tests.find((t) => t.id === activeTestId) ?? null
 
-  function handleImported(file: ImportedFile) {
+  function addDiagnostic(d: Diagnostic) {
+    setDiagnostics((prev) => [...prev, d])
+  }
+
+  function handleImported(file: ImportedFile, notices: Diagnostic[] = []) {
+    setDiagnostics(notices)
     setPendingFile(file)
   }
 
   function handleMappingConfirm(test: Test) {
-    setPendingFile(null)
-
-    const crossings = countUpwardCrossings(test.thrust)
-    if (crossings > 1) {
-      // Anomaly detected — force the trim tool before adding the test
-      setPendingTest(test)
-      setPendingIsNew(true)
-    } else {
-      // Clean test — silently auto-trim to [ignition - 2s, burnout + 2s]
-      const auto = autoTrimRange(test.time, test.thrust)
-      addTest({ ...test, trimRange: auto })
+    setDiagnostics([])
+    try {
+      const crossings = countUpwardCrossings(test.thrust)
+      if (crossings > 1) {
+        // Anomaly detected — force the trim tool before adding the test
+        setPendingTest(test)
+        setPendingIsNew(true)
+      } else {
+        // Clean test — silently auto-trim to [ignition - 2s, burnout + 2s]
+        const auto = autoTrimRange(test.time, test.thrust)
+        if (auto === null) {
+          addDiagnostic(makeDiagnostic('DETECT_NO_BURN', { name: test.name }))
+        }
+        addTest({ ...test, trimRange: auto })
+      }
+      // Close the mapping wizard only once the test was handled successfully, so a
+      // failure leaves it open and the user can retry or cancel.
+      setPendingFile(null)
+    } catch (err) {
+      addDiagnostic(toDiagnostic(err))
     }
   }
 
@@ -57,6 +76,9 @@ function App() {
   }
 
   function addTest(test: Test) {
+    if (tests.some((t) => t.name === test.name)) {
+      addDiagnostic(makeDiagnostic('FILE_DUPLICATE_NAME', { name: test.name }))
+    }
     setTests((prev) => [...prev, test])
     setActiveTestId(test.id)
   }
@@ -77,11 +99,18 @@ function App() {
       <main className="app-layout">
         <section className="graph-area">
           {pendingTest ? (
-            <TrimTool
-              test={pendingTest}
-              initialRange={pendingTest.trimRange}
-              onConfirm={handleTrimConfirm}
-            />
+            <ErrorBoundary
+              key={pendingTest.id}
+              compact
+              title="The trim tool stopped working"
+              onReset={() => setPendingTest(null)}
+            >
+              <TrimTool
+                test={pendingTest}
+                initialRange={pendingTest.trimRange}
+                onConfirm={handleTrimConfirm}
+              />
+            </ErrorBoundary>
           ) : activeTest ? (
             <div className="chart-container">
               <div className="chart-toolbar">
@@ -90,9 +119,17 @@ function App() {
                 </button>
               </div>
               <div className="chart-plot-area">
-                <ThrustChart test={activeTest} />
+                <ErrorBoundary key={activeTest.id} compact title="The chart stopped working">
+                  <ThrustChart test={activeTest} />
+                </ErrorBoundary>
               </div>
-              <MetricsPanel test={activeTest} />
+              <ErrorBoundary
+                key={`metrics-${activeTest.id}`}
+                compact
+                title="The metrics panel stopped working"
+              >
+                <MetricsPanel test={activeTest} />
+              </ErrorBoundary>
             </div>
           ) : (
             <p className="placeholder">Import and map a test to see it here →</p>
@@ -100,6 +137,13 @@ function App() {
         </section>
         <aside className="side-panel">
           <h2 className="panel-heading">Import Test Data</h2>
+
+          <DiagnosticsPanel
+            diagnostics={diagnostics}
+            onDismiss={(index) =>
+              setDiagnostics((prev) => prev.filter((_, i) => i !== index))
+            }
+          />
 
           {pendingFile ? (
             <MappingWizard

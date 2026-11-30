@@ -282,7 +282,7 @@ When per-test noise filtering (V3) is enabled for a given test, filtering is app
 | Charting | Plotly.js | Built-in hover/crosshair behavior closely matches spec requirements; handles many overlapping series well |
 | Local data storage | IndexedDB (web) / native filesystem (Tauri desktop) | No server or user accounts required; all data stays on the user's machine |
 | Spreadsheet reading | SheetJS-based reader, to be reviewed in Foundation Slice 3 | The npm release currently in use has published security advisories; to be verified and resolved when Excel handling is reworked |
-| Testing | Vitest, run automatically by GitHub Actions on every push | Fixture-based tests for every supported file layout, so new formats cannot break old ones |
+| Testing | Vitest (unit tests in `tests/`, jsdom-based UI tests in `tests/ui/`), run automatically by GitHub Actions on every push | Fixture-based tests for every supported file layout, so new formats cannot break old ones |
 | Report export | PDF generation library (e.g., pdf-lib or similar, TBD at implementation time) | For batch report export |
 
 No backend server is required for core functionality — all parsing, calculation, and storage happens client-side.
@@ -340,7 +340,7 @@ After V1 was built and exercised against real-world data, several weak points sh
 
 | Slice | Scope | Status |
 |---|---|---|
-| 0 | Safety net: error boundary, diagnostic catalogue and panel, crash fixes, automated tests and CI | Planned |
+| 0 | Safety net: error boundary, diagnostic catalogue and panel, crash fixes, automated tests and CI | Done |
 | 1 | Text reader: encoding, delimiters, quoting, headers, metadata lines, layouts | Planned |
 | 2 | Mapping wizard: time modes, thrust units and calibration, preview, sanity report | Planned |
 | 3 | Excel handling: sheet picker, serial dates, sparse rows, library review | Planned |
@@ -360,3 +360,4 @@ Each row's status changes to **Done** (with the commit hash) in the same commit 
 | 2026-11-26 | Code organization decided: core files and main screens stay at the top of `src/`; helpers go in subfolders; each file family gets its own folder under `src/import/`. |
 | 2026-11-26 | `.eng` / `.rse` import placed last (Slice 7), after all CSV/Excel compatibility work, reusing the same import pipeline. |
 | 2026-11-26 | `SPEC.md` brought up to date with V1 as built (multi-file import, array-based Test model, MIT license, sub-A classification bands). |
+| 2026-11-28 | Slice 0 shipped: error boundary, central diagnostic catalogue and panel, fix for the large-file crash, and automated tests with CI. `npm run build` also now passes; it failed before because `plotly.js-dist-min` ships no type definitions (added `@types/plotly.js-dist-min`). |

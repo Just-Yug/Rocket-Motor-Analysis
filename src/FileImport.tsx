@@ -1,9 +1,14 @@
 import { useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
+import DiagnosticsPanel from './components/DiagnosticsPanel'
+import { makeDiagnostic, toDiagnostic } from './shared/errors'
+import type { Diagnostic, DiagnosticCode } from './shared/errors'
 import type { ImportedFile, RawTable } from './types'
 
 interface FileImportProps {
-  onImported: (file: ImportedFile) => void
+  // notices: messages that should stay visible after the import panel is replaced by
+  // the mapping wizard (for example, "only one file was imported").
+  onImported: (file: ImportedFile, notices?: Diagnostic[]) => void
 }
 
 function parseCsvText(text: string): RawTable {
@@ -22,25 +27,46 @@ function parseExcelBuffer(buffer: ArrayBuffer): RawTable {
   return rows.map((row) => row.map((cell) => String(cell ?? '')))
 }
 
+// Chooses which message to show when reading or parsing a file throws.
+function parseFailureCode(isExcel: boolean, err: unknown): DiagnosticCode {
+  if (!isExcel) return 'FILE_PARSE_FAILED'
+  const message = err instanceof Error ? err.message : String(err)
+  return /password|encrypt/i.test(message) ? 'FILE_ENCRYPTED' : 'FILE_CORRUPT_WORKBOOK'
+}
+
 export default function FileImport({ onImported }: FileImportProps) {
   const [isDragging, setIsDragging] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
 
-  function handleFile(file: File) {
-    setError(null)
+  function addDiagnostic(d: Diagnostic) {
+    setDiagnostics((prev) => [...prev, d])
+  }
+
+  // extraFileCount: how many more files were selected than the one being imported.
+  function handleFile(file: File, extraFileCount = 0) {
+    const notices: Diagnostic[] =
+      extraFileCount > 0
+        ? [makeDiagnostic('FILES_EXTRA_IGNORED', { count: extraFileCount + 1, name: file.name })]
+        : []
+    setDiagnostics(notices)
     const isExcel = /\.(xlsx|xls)$/i.test(file.name)
     const isCsv = /\.csv$/i.test(file.name)
 
     if (!isExcel && !isCsv) {
-      setError('Unsupported file type. Please choose a .csv or .xlsx file.')
+      addDiagnostic(makeDiagnostic('FILE_UNSUPPORTED_TYPE', { name: file.name }))
+      return
+    }
+
+    if (file.size === 0) {
+      addDiagnostic(makeDiagnostic('FILE_EMPTY', { name: file.name }))
       return
     }
 
     const reader = new FileReader()
 
     reader.onerror = () => {
-      setError('Could not read the file. It may be corrupted or in use by another program.')
+      addDiagnostic(makeDiagnostic('FILE_READ_FAILED', { name: file.name }))
     }
 
     reader.onload = (event) => {
@@ -56,13 +82,13 @@ export default function FileImport({ onImported }: FileImportProps) {
         }
 
         if (table.length === 0) {
-          setError('That file appears to be empty.')
+          addDiagnostic(makeDiagnostic('FILE_EMPTY', { name: file.name }))
           return
         }
 
-        onImported({ name: file.name, table })
+        onImported({ name: file.name, table }, notices)
       } catch (err) {
-        setError('Failed to parse the file. Check that it is a valid CSV or Excel file.')
+        addDiagnostic(toDiagnostic(err, parseFailureCode(isExcel, err), { name: file.name }))
       }
     }
 
@@ -76,14 +102,15 @@ export default function FileImport({ onImported }: FileImportProps) {
   function handleDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault()
     setIsDragging(false)
-    if (e.dataTransfer.files.length > 0) {
-      handleFile(e.dataTransfer.files[0])
+    const files = e.dataTransfer.files
+    if (files.length > 0) {
+      handleFile(files[0], files.length - 1)
     }
   }
 
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     if (e.target.files && e.target.files.length > 0) {
-      handleFile(e.target.files[0])
+      handleFile(e.target.files[0], e.target.files.length - 1)
     }
     // reset so selecting the same file again still fires onChange
     e.target.value = ''
@@ -112,8 +139,11 @@ export default function FileImport({ onImported }: FileImportProps) {
           style={{ display: 'none' }}
         />
       </div>
-      {error && <p className="import-error">{error}</p>}
-      <p className="hint">Supports .csv and .xlsx. You'll map columns to Time/Thrust next.</p>
+      <DiagnosticsPanel
+        diagnostics={diagnostics}
+        onDismiss={(index) => setDiagnostics((prev) => prev.filter((_, i) => i !== index))}
+      />
+      <p className="hint">Supports .csv, .xlsx and .xls. You'll map columns to Time/Thrust next.</p>
     </div>
   )
 }

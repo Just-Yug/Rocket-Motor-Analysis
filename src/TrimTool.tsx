@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Plotly from 'plotly.js-dist-min'
 import type { Test, TrimRange } from './types'
 import { countUpwardCrossings } from './utils'
+import DiagnosticsPanel from './components/DiagnosticsPanel'
+import { makeDiagnostic } from './shared/errors'
+import type { Diagnostic } from './shared/errors'
+import { maxOf } from './shared/safeMath'
 
 interface TrimToolProps {
   test: Test
@@ -35,7 +39,7 @@ export default function TrimTool({ test, initialRange, onConfirm }: TrimToolProp
 
   const [start, setStart] = useState(initialRange?.start ?? dataMin)
   const [end, setEnd] = useState(initialRange?.end ?? dataMax)
-  const [error, setError] = useState<string | null>(null)
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
 
   const crossingCount = countUpwardCrossings(test.thrust)
 
@@ -58,16 +62,16 @@ export default function TrimTool({ test, initialRange, onConfirm }: TrimToolProp
       name: test.name,
     }
 
-    const maxThrust = Math.max(...test.thrust)
+    const maxThrust = maxOf(test.thrust)
 
     const layout: Partial<Plotly.Layout> = {
       paper_bgcolor: '#1c1f26',
       plot_bgcolor: '#1c1f26',
       font: { color: '#e8e9ee' },
       margin: { t: 20, r: 20, b: 50, l: 60 },
-      xaxis: { title: 'Time (s)', gridcolor: '#33384a', zeroline: false },
+      xaxis: { title: { text: 'Time (s)' }, gridcolor: '#33384a', zeroline: false },
       yaxis: {
-        title: 'Thrust (N)',
+        title: { text: 'Thrust (N)' },
         gridcolor: '#33384a',
         zeroline: false,
         range: [0, maxThrust * 1.1],
@@ -99,10 +103,12 @@ export default function TrimTool({ test, initialRange, onConfirm }: TrimToolProp
   useEffect(() => {
     const gd = gdRef.current
     if (!gd) return
+    // Plotly accepts paths like 'shapes[0].x1', but its typings only describe whole
+    // layout objects, so the update is cast.
     Plotly.relayout(gd, {
       'shapes[0].x1': start,
       'shapes[1].x0': end,
-    })
+    } as unknown as Partial<Plotly.Layout>)
     positionHandle(startHandleRef.current, start)
     positionHandle(endHandleRef.current, end)
   }, [start, end, positionHandle])
@@ -156,7 +162,7 @@ export default function TrimTool({ test, initialRange, onConfirm }: TrimToolProp
 
   function handleConfirm() {
     if (start >= end) {
-      setError('Start must be before end.')
+      setDiagnostics([makeDiagnostic('TRIM_START_AFTER_END')])
       return
     }
     onConfirm({ start, end })
@@ -225,7 +231,7 @@ export default function TrimTool({ test, initialRange, onConfirm }: TrimToolProp
         </div>
       </div>
 
-      {error && <p className="import-error">{error}</p>}
+      <DiagnosticsPanel diagnostics={diagnostics} />
 
       <button onClick={handleConfirm}>Confirm Trim Range</button>
     </div>

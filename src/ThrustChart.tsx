@@ -30,7 +30,7 @@ export default function ThrustChart({ test }: ThrustChartProps) {
       font: { color: '#e8e9ee' },
       margin: { t: 20, r: 20, b: 50, l: 60 },
       xaxis: {
-        title: 'Time (s)',
+        title: { text: 'Time (s)' },
         gridcolor: '#33384a',
         zeroline: false,
         showspikes: true,
@@ -40,7 +40,7 @@ export default function ThrustChart({ test }: ThrustChartProps) {
         spikecolor: '#9aa0b0',
       },
       yaxis: {
-        title: 'Thrust (N)',
+        title: { text: 'Thrust (N)' },
         gridcolor: '#33384a',
         zeroline: false,
         showspikes: true,

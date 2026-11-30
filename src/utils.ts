@@ -1,3 +1,5 @@
+import { maxOf } from './shared/safeMath'
+
 // Counts only UPWARD crossings of a peak-thrust threshold (thrust rising from
 // below the threshold to at/above it). Downward crossings are intentionally
 // ignored — see SPEC.md §5 Calculations Reference for the rationale: a clean
@@ -6,7 +8,7 @@
 export function countUpwardCrossings(thrust: number[], thresholdRatio = 0.05): number {
   if (thrust.length < 2) return 0
 
-  const peak = Math.max(...thrust)
+  const peak = maxOf(thrust)
   const threshold = thresholdRatio * peak
 
   let count = 0
@@ -58,7 +60,7 @@ export function findIgnitionAndBurnout(
 ): { ignition: number; burnout: number } | null {
   if (thrust.length === 0) return null
 
-  const peak = Math.max(...thrust)
+  const peak = maxOf(thrust)
   const threshold = thresholdRatio * peak
 
   let ignitionIdx = -1
@@ -127,7 +129,7 @@ export function findSustainedIgnition(
   minDurationSeconds = 0.05
 ): number | null {
   if (thrust.length === 0) return null
-  const peak = Math.max(...thrust)
+  const peak = maxOf(thrust)
   const threshold = thresholdRatio * peak
 
   for (let i = 0; i < thrust.length; i++) {
@@ -215,7 +217,7 @@ export function getBurnWindow(
   const ignition = findSustainedIgnition(time, thrust, thresholdRatio, minDurationSeconds)
   if (ignition === null) return null
 
-  const peak = Math.max(...thrust)
+  const peak = maxOf(thrust)
   const threshold = thresholdRatio * peak
 
   let burnoutIdx = -1
@@ -256,7 +258,7 @@ export function computeMetrics(time: number[], thrust: number[]): TestMetrics | 
 
   const { time: burnWindowTime, thrust: burnWindowThrust, ignition, burnout } = burnWindow
 
-  const peakThrust = Math.max(...burnWindowThrust)
+  const peakThrust = maxOf(burnWindowThrust)
   const totalImpulse = trapezoidalIntegral(burnWindowTime, burnWindowThrust)
   const burnTime = burnout - ignition
   if (burnTime <= 0) return null
