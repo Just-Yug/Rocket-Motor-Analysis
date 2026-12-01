@@ -98,9 +98,9 @@ describe('App import flow', () => {
   })
 
   it('rejects an unsupported file type with a clear message', async () => {
-    await pickFiles([new File(['x'], 'notes.txt')])
+    await pickFiles([new File(['x'], 'photo.png')])
     expect(container.textContent).toContain('File type not supported')
-    expect(container.textContent).toContain('“notes.txt”')
+    expect(container.textContent).toContain('“photo.png”')
   })
 
   it('rejects an empty file', async () => {

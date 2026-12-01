@@ -1,0 +1,11 @@
+# Test stand log
+// exported by DAQ
+Start time, ms: 12345
+Operator,J. Smith
+
+time,thrust
+0.0,0.0
+0.1,2.0
+0.2,9.0
+0.3,8.5
+0.4,0.1

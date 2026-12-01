@@ -1,0 +1,11 @@
+Motor test data
+Date: 2016-04-12
+Average thrust: 5.2 N
+Total impulse: 9.8 N-s
+
+Time (s)	Force (N)
+0.000	0.1
+0.010	2.4
+0.020	8.1
+0.030	7.7
+0.040	0.3

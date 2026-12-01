@@ -3,19 +3,13 @@ import * as XLSX from 'xlsx'
 import DiagnosticsPanel from './components/DiagnosticsPanel'
 import { makeDiagnostic, toDiagnostic } from './shared/errors'
 import type { Diagnostic, DiagnosticCode } from './shared/errors'
+import { readText } from './import/text/readText'
 import type { ImportedFile, RawTable } from './types'
 
 interface FileImportProps {
   // notices: messages that should stay visible after the import panel is replaced by
   // the mapping wizard (for example, "only one file was imported").
   onImported: (file: ImportedFile, notices?: Diagnostic[]) => void
-}
-
-function parseCsvText(text: string): RawTable {
-  return text
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0)
-    .map((line) => line.split(',').map((cell) => cell.trim()))
 }
 
 function parseExcelBuffer(buffer: ArrayBuffer): RawTable {
@@ -51,9 +45,9 @@ export default function FileImport({ onImported }: FileImportProps) {
         : []
     setDiagnostics(notices)
     const isExcel = /\.(xlsx|xls)$/i.test(file.name)
-    const isCsv = /\.csv$/i.test(file.name)
+    const isText = /\.(csv|tsv|txt|dat|log)$/i.test(file.name)
 
-    if (!isExcel && !isCsv) {
+    if (!isExcel && !isText) {
       addDiagnostic(makeDiagnostic('FILE_UNSUPPORTED_TYPE', { name: file.name }))
       return
     }
@@ -71,14 +65,20 @@ export default function FileImport({ onImported }: FileImportProps) {
 
     reader.onload = (event) => {
       try {
+        const buffer = event.target?.result as ArrayBuffer
         let table: RawTable
+        let importNotices: Diagnostic[] = notices
 
         if (isExcel) {
-          const buffer = event.target?.result as ArrayBuffer
           table = parseExcelBuffer(buffer)
         } else {
-          const text = event.target?.result as string
-          table = parseCsvText(text)
+          const result = readText(new Uint8Array(buffer), file.name)
+          if (!result.ok) {
+            setDiagnostics((prev) => [...prev, ...result.diagnostics])
+            return
+          }
+          table = result.table
+          importNotices = [...notices, ...result.diagnostics]
         }
 
         if (table.length === 0) {
@@ -86,17 +86,13 @@ export default function FileImport({ onImported }: FileImportProps) {
           return
         }
 
-        onImported({ name: file.name, table }, notices)
+        onImported({ name: file.name, table }, importNotices)
       } catch (err) {
         addDiagnostic(toDiagnostic(err, parseFailureCode(isExcel, err), { name: file.name }))
       }
     }
 
-    if (isExcel) {
-      reader.readAsArrayBuffer(file)
-    } else {
-      reader.readAsText(file)
-    }
+    reader.readAsArrayBuffer(file)
   }
 
   function handleDrop(e: React.DragEvent<HTMLDivElement>) {
@@ -134,7 +130,7 @@ export default function FileImport({ onImported }: FileImportProps) {
         <input
           ref={inputRef}
           type="file"
-          accept=".csv,.xlsx,.xls"
+          accept=".csv,.tsv,.txt,.dat,.log,.xlsx,.xls"
           onChange={handleInputChange}
           style={{ display: 'none' }}
         />
@@ -143,7 +139,7 @@ export default function FileImport({ onImported }: FileImportProps) {
         diagnostics={diagnostics}
         onDismiss={(index) => setDiagnostics((prev) => prev.filter((_, i) => i !== index))}
       />
-      <p className="hint">Supports .csv, .xlsx and .xls. You'll map columns to Time/Thrust next.</p>
+      <p className="hint">Supports .csv, .tsv, .txt, .dat, .log, .xlsx and .xls. You'll map columns to Time/Thrust next.</p>
     </div>
   )
 }

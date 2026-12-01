@@ -66,7 +66,7 @@ describe('hasBlockingError', () => {
 describe('catalogue', () => {
   it('gives every entry a title and a message', () => {
     for (const code of listDiagnosticCodes()) {
-      const d = makeDiagnostic(code, { name: 'x', count: 1, kind: 'row' })
+      const d = makeDiagnostic(code, { name: 'x', count: 1, kind: 'row', rows: 10 })
       expect(d.title.length, code).toBeGreaterThan(0)
       expect(d.message.length, code).toBeGreaterThan(0)
       expect(d.message, code).not.toMatch(/\{\w+\}/)

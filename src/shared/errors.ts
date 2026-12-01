@@ -47,7 +47,7 @@ const CATALOGUE = defineCatalogue({
     severity: 'error',
     title: 'File type not supported',
     message: '“{name}” is not a file type this app can import.',
-    hint: 'Choose a .csv, .xlsx or .xls file.',
+    hint: 'Choose a .csv, .tsv, .txt, .dat, .log, .xlsx or .xls file.',
   },
   FILE_EMPTY: {
     severity: 'error',
@@ -90,6 +90,69 @@ const CATALOGUE = defineCatalogue({
     title: 'Duplicate file name',
     message: 'A test named “{name}” is already in the list. This import was added as a separate test.',
     hint: 'Remove one of them if the second import was a mistake.',
+  },
+
+  FILE_NOT_TEXT: {
+    severity: 'error',
+    title: 'File is not a text file',
+    message: '“{name}” looks like binary data, not a text table.',
+    hint: 'Export the data as .csv or text from the program that made it, then import that file.',
+  },
+  FILE_ENCODING_FALLBACK: {
+    severity: 'notice',
+    title: 'Text encoding guessed',
+    message: '“{name}” is not valid UTF-8, so it was read as Windows-1252 (Western European text).',
+    hint: 'If accented letters or symbols look wrong, save the file as UTF-8 and import it again.',
+  },
+  TEXT_UNCLOSED_QUOTE: {
+    severity: 'error',
+    title: 'Unclosed quotation mark',
+    message: 'A quoted value in “{name}” never closes, so the rest of the file cannot be read as a table.',
+    hint: 'Check the file near that line for a stray " character.',
+  },
+  TEXT_NO_TABLE: {
+    severity: 'error',
+    title: 'No table of numbers found',
+    message: 'Could not find rows of numbers in “{name}”.',
+    hint: 'Check that the file contains the test data. If it uses an unusual layout, save it as .csv from the program that made it.',
+  },
+  TEXT_TOO_FEW_ROWS: {
+    severity: 'error',
+    title: 'Not enough data rows',
+    message: 'The table in “{name}” has only {count} row(s) of data; at least 2 are needed.',
+    hint: 'Check that the file is complete.',
+  },
+  TEXT_LINES_SKIPPED: {
+    severity: 'notice',
+    title: 'Non-data lines skipped',
+    message: '{count} lines of comments, notes or metadata in “{name}” were left out.',
+  },
+  TEXT_DECIMAL_COMMA: {
+    severity: 'notice',
+    title: 'Decimal commas converted',
+    message: 'Numbers in “{name}” use commas as the decimal mark and were converted to standard form.',
+  },
+  TEXT_HEADER_ASSUMED: {
+    severity: 'notice',
+    title: 'No column names found',
+    message: '“{name}” has no header row, so its columns are called Column 1, Column 2 and so on.',
+  },
+  TEXT_LAYOUT_TRANSPOSED: {
+    severity: 'notice',
+    title: 'Rows turned into columns',
+    message: '“{name}” stores each variable in a row, so it was turned on its side to give one column per variable.',
+  },
+  TEXT_MULTIPLE_BLOCKS: {
+    severity: 'warning',
+    title: 'More than one data block',
+    message: 'Found {count} separate blocks of numbers in “{name}”. The longest one ({rows} rows) is used.',
+    hint: 'If you need a different block, split the file and import the parts separately.',
+  },
+  TEXT_RAGGED_ROWS: {
+    severity: 'warning',
+    title: 'Rows have different lengths',
+    message: '{count} rows in “{name}” have a different number of values than most rows.',
+    hint: 'Missing or extra values can shift columns. Check the file if the plot looks wrong.',
   },
 
   // ---- Mapping columns ----
