@@ -19,7 +19,25 @@ export interface TrimRange {
 export interface Test {
   id: string
   name: string
+  /** Seconds, starting at 0. */
   time: number[]
+  /** Newtons. */
   thrust: number[]
+  /** Pascals, one value per time sample, when a pressure column was mapped. Not trimmed or used yet. */
+  pressure?: number[]
   trimRange: TrimRange | null
+  /** How the data was read from the file. */
+  source?: TestSource
+}
+
+// How a test's values were interpreted on import (SPEC.md Section 4).
+export interface TestSource {
+  originalTimeUnit: string
+  originalThrustUnit: string
+  sampleRateHz?: number
+  calibration?: { factor: number; offset: number }
+  baselineOffset?: number
+  flippedSign?: boolean
+  pressureUnit?: string
+  rowsDropped: number
 }

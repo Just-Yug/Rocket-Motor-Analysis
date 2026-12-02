@@ -487,3 +487,35 @@ button.secondary {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* ---- Mapping wizard (Foundation Slice 2) ---- */
+
+.preview-wrap { overflow-x: auto; margin: 0 0 10px; }
+.preview-table { border-collapse: collapse; width: 100%; font-size: 11px; }
+.preview-table th,
+.preview-table td {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview-table th { color: var(--muted); font-weight: 600; }
+.preview-role { background: rgba(110, 168, 254, 0.08); }
+.preview-role-tag { display: block; color: var(--accent); font-size: 10px; font-weight: 600; }
+.preview-gap { text-align: center; color: var(--muted); }
+.mapping-row input[type='number'] {
+  flex: 1;
+  min-width: 0;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.mapping-check { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 8px; font-size: 12px; line-height: 1.35; }
+.mapping-check input { margin-top: 2px; }
+.mapping-report { margin: 4px 0 10px; }

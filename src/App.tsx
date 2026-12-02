@@ -30,8 +30,8 @@ function App() {
     setPendingFile(file)
   }
 
-  function handleMappingConfirm(test: Test) {
-    setDiagnostics([])
+  function handleMappingConfirm(test: Test, notices: Diagnostic[] = []) {
+    setDiagnostics(notices)
     try {
       const crossings = countUpwardCrossings(test.thrust)
       if (crossings > 1) {
