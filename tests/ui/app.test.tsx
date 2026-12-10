@@ -48,7 +48,7 @@ function csvBurn(opts: { spike?: boolean; negative?: boolean } = {}): string {
     const t = i / 10
     let f = t >= 5 && t <= 7 ? 8 : 0
     if (opts.spike && i === 10) f = 3
-    if (opts.negative) f = -1
+    if (opts.negative) f = -1 - (i % 3) * 0.1
     rows.push(`${t},${f}`)
   }
   return rows.join('\n')

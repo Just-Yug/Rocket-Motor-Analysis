@@ -66,7 +66,9 @@ describe('hasBlockingError', () => {
 describe('catalogue', () => {
   it('gives every entry a title and a message', () => {
     for (const code of listDiagnosticCodes()) {
-      const d = makeDiagnostic(code, { name: 'x', count: 1, kind: 'row', rows: 10 })
+      // Any placeholder a message uses is answered with 'x'.
+      const anything = new Proxy({}, { has: () => true, get: () => 'x' }) as Record<string, string>
+      const d = makeDiagnostic(code, anything)
       expect(d.title.length, code).toBeGreaterThan(0)
       expect(d.message.length, code).toBeGreaterThan(0)
       expect(d.message, code).not.toMatch(/\{\w+\}/)

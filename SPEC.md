@@ -103,6 +103,7 @@ Test {
   name: string
   time: number[]                 // seconds, full untrimmed data (always converted to seconds on import)
   thrust: number[]               // Newtons, full untrimmed data (always converted to newtons on import)
+  pressure?: number[]            // Pascals, one value per time sample, when a pressure column was mapped (stored; not yet trimmed or analysed)
   trimRange: { start: number, end: number } | null   // active window; null = no trim applied
   source?: {                     // added in Foundation Slice 2 — how the data was interpreted on import
     originalTimeUnit: string     // e.g. "s", "ms", "clock timestamp", "sample index"
@@ -110,6 +111,8 @@ Test {
     sampleRateHz?: number        // if time was synthesized from a sample rate
     calibration?: { factor: number, offset: number }
     baselineOffset?: number      // value subtracted as tare, in newtons
+    flippedSign?: boolean        // thrust sign was reversed (compression load cell)
+    pressureUnit?: string        // unit the pressure column was read in, e.g. "bar"
     rowsDropped: number          // rows discarded as unreadable, with reasons logged as diagnostics
   }
 }
@@ -342,7 +345,7 @@ After V1 was built and exercised against real-world data, several weak points sh
 |---|---|---|
 | 0 | Safety net: error boundary, diagnostic catalogue and panel, crash fixes, automated tests and CI | Done |
 | 1 | Text reader: encoding, delimiters, quoting, headers, metadata lines, layouts | Done |
-| 2 | Mapping wizard: time modes, thrust units and calibration, preview, sanity report | Planned |
+| 2 | Mapping wizard: time modes, thrust units and calibration, preview, sanity report | Done |
 | 3 | Excel handling: sheet picker, serial dates, sparse rows, library review | Planned |
 | 4 | Burn detection and trim: hysteresis, baseline, multi-burn picker, touch support | Planned |
 | 5 | Large files: background parsing, progress, downsampled plotting | Planned |
@@ -362,3 +365,4 @@ Each row's status changes to **Done** (with the commit hash) in the same commit 
 | 2026-11-26 | `SPEC.md` brought up to date with V1 as built (multi-file import, array-based Test model, MIT license, sub-A classification bands). |
 | 2026-11-28 | Slice 0 shipped (commit `d473de9`): error boundary, central diagnostic catalogue and panel, fix for the large-file crash, and automated tests with CI. `npm run build` also now passes; it failed before because `plotly.js-dist-min` ships no type definitions (added `@types/plotly.js-dist-min`). |
 | 2026-11-30 | Slice 1 shipped: text reader in `src/import/` (`text/` for decoding, delimiter detection and tokenizing; `core/` for number recognition, table location and layout). Handles UTF-8/UTF-16/Windows-1252, any delimiter, quoted values, decimal commas, comment and metadata lines, header and units rows, and wide layouts. Timestamp and unit conversion is left to Slice 2, so files with a timestamp time column still need the Slice 2 wizard. |
+| 2026-12-10 | Slice 2 shipped: mapping wizard. `src/import/core/` gains column profiling and mapping suggestions (`columnStats`, `suggestMapping`, `prepareColumns`), time parsing (`timeParse`: seconds, ms, µs, minutes, clock timestamps incl. midnight rollover, Excel days, Unix s/ms, or a sample rate) and unit tables (`units`), plus `buildSeries` (`buildTest`), which turns the chosen columns into time in seconds, thrust in newtons and optional pressure in pascals. Supports thrust units N, kN, mN, gf, kgf, lbf, ozf and a raw-count calibration (newtons = factor × value + offset), sign flip, optional baseline subtraction and an optional pressure column. Unreadable rows are dropped and counted, slightly out-of-order time is sorted with a notice, and reversed or constant time is refused. Every guess and correction is reported through the diagnostic catalogue (assumed units, shifted start time, gaps, suspect time unit, low sample rate, baseline offset, implausible peak). The wizard (`MappingWizard.tsx`, `MappingPreview.tsx`) shows a first/last-rows preview and a sanity report before the test is added. `Test` gains `pressure` and `source` (Section 4). Tests added for units, time parsing, `buildSeries`, `suggestMapping`/`prepareColumns` and the wizard UI (209 tests in total; type-check clean). Pressure is stored but not yet trimmed or analysed. |
