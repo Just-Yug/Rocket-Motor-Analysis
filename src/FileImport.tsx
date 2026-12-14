@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
-import * as XLSX from 'xlsx'
 import DiagnosticsPanel from './components/DiagnosticsPanel'
 import { makeDiagnostic, toDiagnostic } from './shared/errors'
 import type { Diagnostic, DiagnosticCode } from './shared/errors'
+import { readExcel } from './import/excel/readExcel'
 import { readText } from './import/text/readText'
 import type { ImportedFile, RawTable } from './types'
 
@@ -10,15 +10,6 @@ interface FileImportProps {
   // notices: messages that should stay visible after the import panel is replaced by
   // the mapping wizard (for example, "only one file was imported").
   onImported: (file: ImportedFile, notices?: Diagnostic[]) => void
-}
-
-function parseExcelBuffer(buffer: ArrayBuffer): RawTable {
-  const workbook = XLSX.read(buffer, { type: 'array' })
-  const firstSheetName = workbook.SheetNames[0]
-  const sheet = workbook.Sheets[firstSheetName]
-  const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1 })
-  // Normalize every cell to a string so downstream parsing (Issue 3) is consistent
-  return rows.map((row) => row.map((cell) => String(cell ?? '')))
 }
 
 // Chooses which message to show when reading or parsing a file throws.
@@ -44,7 +35,7 @@ export default function FileImport({ onImported }: FileImportProps) {
         ? [makeDiagnostic('FILES_EXTRA_IGNORED', { count: extraFileCount + 1, name: file.name })]
         : []
     setDiagnostics(notices)
-    const isExcel = /\.(xlsx|xls)$/i.test(file.name)
+    const isExcel = /\.(xlsx|xls|xlsm)$/i.test(file.name)
     const isText = /\.(csv|tsv|txt|dat|log)$/i.test(file.name)
 
     if (!isExcel && !isText) {
@@ -70,7 +61,16 @@ export default function FileImport({ onImported }: FileImportProps) {
         let importNotices: Diagnostic[] = notices
 
         if (isExcel) {
-          table = parseExcelBuffer(buffer)
+          const result = readExcel(buffer, file.name)
+          if (!result.ok) {
+            setDiagnostics((prev) => [...prev, ...result.diagnostics])
+            return
+          }
+          onImported(
+            { name: file.name, table: result.table, buffer, sheets: result.sheets, sheetIndex: result.selected },
+            [...notices, ...result.diagnostics],
+          )
+          return
         } else {
           const result = readText(new Uint8Array(buffer), file.name)
           if (!result.ok) {
@@ -130,7 +130,7 @@ export default function FileImport({ onImported }: FileImportProps) {
         <input
           ref={inputRef}
           type="file"
-          accept=".csv,.tsv,.txt,.dat,.log,.xlsx,.xls"
+          accept=".csv,.tsv,.txt,.dat,.log,.xlsx,.xls,.xlsm"
           onChange={handleInputChange}
           style={{ display: 'none' }}
         />
@@ -139,7 +139,7 @@ export default function FileImport({ onImported }: FileImportProps) {
         diagnostics={diagnostics}
         onDismiss={(index) => setDiagnostics((prev) => prev.filter((_, i) => i !== index))}
       />
-      <p className="hint">Supports .csv, .tsv, .txt, .dat, .log, .xlsx and .xls. You'll map columns to Time/Thrust next.</p>
+      <p className="hint">Supports .csv, .tsv, .txt, .dat, .log, .xlsx, .xls and .xlsm. You'll map columns to Time/Thrust next.</p>
     </div>
   )
 }

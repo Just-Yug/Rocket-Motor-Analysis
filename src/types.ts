@@ -2,9 +2,23 @@
 // This is the intermediate form before column/row mapping (Issue 3) turns it into a Test.
 export type RawTable = string[][]
 
+// One worksheet of an Excel workbook, as listed in the Worksheet menu.
+export interface SheetSummary {
+  name: string
+  hidden: boolean
+  rows: number
+  cols: number
+  numericCells: number
+}
+
 export interface ImportedFile {
   name: string
   table: RawTable
+  /** Excel files only: the raw workbook bytes, kept so another sheet can be opened. */
+  buffer?: ArrayBuffer
+  sheets?: SheetSummary[]
+  /** Excel files only: which sheet `table` was read from (index into `sheets`). */
+  sheetIndex?: number
 }
 
 export interface TrimRange {

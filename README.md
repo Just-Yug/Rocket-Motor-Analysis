@@ -40,6 +40,10 @@ _Setup instructions will be added once the initial project scaffolding is in pla
 
 Contributions, issues, and feature suggestions are welcome. Please see [SPEC.md](./SPEC.md) for the project's design intent before opening a PR.
 
+## Third-party software
+
+- **SheetJS Community Edition** (https://sheetjs.com/) reads Excel files. Copyright (C) 2012-present SheetJS LLC. Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+
 ## License
 
 This project is licensed under the [MIT License](./LICENSE).
