@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import FileImport from './FileImport'
 import MappingWizard from './MappingWizard'
+import SheetPicker from './components/SheetPicker'
+import { readExcel } from './import/excel/readExcel'
 import TrimTool from './TrimTool'
 import ThrustChart from './ThrustChart'
 import MetricsPanel from './MetricsPanel'
@@ -28,6 +30,19 @@ function App() {
   function handleImported(file: ImportedFile, notices: Diagnostic[] = []) {
     setDiagnostics(notices)
     setPendingFile(file)
+  }
+
+  // Excel files: switch to another worksheet of the same workbook.
+  function handleSheetChange(index: number) {
+    if (!pendingFile?.buffer) return
+    const result = readExcel(pendingFile.buffer, pendingFile.name, index)
+    if (!result.ok) {
+      // Stay on the current sheet and say why the chosen one cannot be used.
+      setDiagnostics(result.diagnostics)
+      return
+    }
+    setDiagnostics(result.diagnostics.filter((d) => d.code !== 'EXCEL_SHEET_AUTOSELECTED'))
+    setPendingFile({ ...pendingFile, table: result.table, sheetIndex: index })
   }
 
   function handleMappingConfirm(test: Test, notices: Diagnostic[] = []) {
@@ -146,11 +161,21 @@ function App() {
           />
 
           {pendingFile ? (
-            <MappingWizard
-              file={pendingFile}
-              onConfirm={handleMappingConfirm}
-              onCancel={handleMappingCancel}
-            />
+            <>
+              {pendingFile.sheets && pendingFile.sheets.filter((s) => s.rows > 0).length > 1 && (
+                <SheetPicker
+                  sheets={pendingFile.sheets}
+                  value={pendingFile.sheetIndex ?? 0}
+                  onChange={handleSheetChange}
+                />
+              )}
+              <MappingWizard
+                key={pendingFile.sheetIndex ?? 0}
+                file={pendingFile}
+                onConfirm={handleMappingConfirm}
+                onCancel={handleMappingCancel}
+              />
+            </>
           ) : (
             <FileImport onImported={handleImported} />
           )}

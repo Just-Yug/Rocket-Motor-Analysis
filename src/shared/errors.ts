@@ -47,7 +47,7 @@ const CATALOGUE = defineCatalogue({
     severity: 'error',
     title: 'File type not supported',
     message: '“{name}” is not a file type this app can import.',
-    hint: 'Choose a .csv, .tsv, .txt, .dat, .log, .xlsx or .xls file.',
+    hint: 'Choose a .csv, .tsv, .txt, .dat, .log, .xlsx, .xls or .xlsm file.',
   },
   FILE_EMPTY: {
     severity: 'error',
@@ -72,6 +72,58 @@ const CATALOGUE = defineCatalogue({
     title: 'Workbook could not be opened',
     message: '“{name}” is damaged or is not a valid Excel file.',
     hint: 'Open it in Excel and save it again as .xlsx, or export the data as .csv.',
+  },
+  FILE_TOO_LARGE: {
+    severity: 'error',
+    title: 'File is too large',
+    message: '“{name}” is {size}, which is more than the {limit} this app can read.',
+    hint: 'Export a smaller range of the data, or split the file into parts.',
+  },
+  EXCEL_NO_SHEETS: {
+    severity: 'error',
+    title: 'Workbook has no sheets',
+    message: '“{name}” does not contain any worksheets.',
+    hint: 'Open it in Excel and check that it contains data, or export the data as .csv.',
+  },
+  EXCEL_SHEET_EMPTY: {
+    severity: 'error',
+    title: 'No table of numbers on this sheet',
+    message: 'Could not find rows of numbers on the sheet “{sheet}” in “{name}”.',
+    hint: 'Choose another sheet, or check that the sheet contains the test data.',
+  },
+  EXCEL_FORMULA_ERRORS: {
+    severity: 'warning',
+    title: 'Cells with errors were left blank',
+    message: '{count} cell(s) on the sheet “{sheet}” show an Excel error (such as #DIV/0!) and were read as blank.',
+    hint: 'Rows with blank values are dropped from the test. Fix the formulas in Excel if data is missing.',
+  },
+  EXCEL_SHEET_AUTOSELECTED: {
+    severity: 'notice',
+    title: 'Sheet chosen automatically',
+    message: 'The sheet “{sheet}” in “{name}” has the most numbers, so it was opened.',
+    hint: 'Use the Worksheet menu to pick a different sheet.',
+  },
+  EXCEL_HIDDEN_SHEETS_SKIPPED: {
+    severity: 'notice',
+    title: 'Hidden sheets ignored',
+    message: '“{name}” has {count} hidden sheet(s) with data. They were not opened.',
+    hint: 'Unhide a sheet in Excel if you need it, or pick it in the Worksheet menu.',
+  },
+  EXCEL_MERGED_HEADER: {
+    severity: 'notice',
+    title: 'Merged header cells filled',
+    message: 'Merged cells in the first row of “{name}” were copied across the columns they cover.',
+  },
+  EXCEL_DATES_AS_SERIAL: {
+    severity: 'notice',
+    title: 'Dates and times read as numbers',
+    message: 'Cells formatted as dates or times in “{name}” are read as Excel day numbers (one day = 1).',
+    hint: 'If this is your time column, choose the “Excel date/time number (days)” time format.',
+  },
+  EXCEL_MACROS_IGNORED: {
+    severity: 'notice',
+    title: 'Macros are never run',
+    message: '“{name}” may contain macros. They are ignored; only the data is read.',
   },
   FILE_PARSE_FAILED: {
     severity: 'error',

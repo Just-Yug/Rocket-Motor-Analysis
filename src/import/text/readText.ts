@@ -1,11 +1,10 @@
 import { makeDiagnostic } from '../../shared/errors'
 import type { Diagnostic, DiagnosticCode } from '../../shared/errors'
 import type { RawTable } from '../../types'
-import { detectDecimal, isNumeric, normalizeColumns } from '../core/numbers'
+import { detectDecimal, isNumeric } from '../core/numbers'
 import type { Decimal } from '../core/numbers'
-import { decideOrientation, transposeWide } from '../core/orientation'
 import type { Orientation } from '../core/orientation'
-import { locateTable } from '../core/tableLocator'
+import { buildTableFromRows, tableDiagnostics } from '../core/tableFromRows'
 import { decodeBytes } from './decode'
 import type { Encoding } from './decode'
 import { detectDelimiter, stripCommentLines } from './dialect'
@@ -51,10 +50,6 @@ function sampleCells(rows: string[][], max = 20000): string[] {
   return out
 }
 
-function stripBrackets(s: string): string {
-  return s.trim().replace(/^[[(]\s*|\s*[\])]$/g, '')
-}
-
 export function readText(bytes: Uint8Array, fileName: string): ReadTextResult {
   const name = fileName
   const diagnostics: Diagnostic[] = []
@@ -72,70 +67,41 @@ export function readText(bytes: Uint8Array, fileName: string): ReadTextResult {
   }
 
   const decimal = detectDecimal(sampleCells(tokens))
-  const located = locateTable(tokens, decimal)
-  if (!located) return fail('TEXT_NO_TABLE', { name })
-
-  let header = located.header
-  let dataRows = located.rows
-  let skippedLines = stripped.skipped + located.skippedBefore + located.skippedAfter
-  let ragged = located.ragged
-
-  const orientation = decideOrientation(dataRows.length, located.cols)
-  if (orientation === 'wide') {
-    const t = transposeWide(dataRows, decimal)
-    header = t.header
-    dataRows = t.rows
-    if (t.ragged) ragged++
-  } else if (!header && located.skippedBefore === 0 && stripped.topComment) {
-    // Column names written as a comment line, e.g. "# time thrust".
-    const cells = tokenize(stripped.topComment, delimiter).rows[0] ?? []
-    const looksLikeLabels = cells.every(
-      (c) => c !== '' && c.length <= 30 && !c.includes(':') && !isNumeric(c, decimal),
-    )
-    if (cells.length === located.cols && looksLikeLabels) {
-      header = cells
-      skippedLines -= 1
-    }
+  const topComment = stripped.topComment
+  const core = buildTableFromRows(tokens, decimal, {
+    skippedBefore: stripped.skipped,
+    commentHeader: topComment
+      ? (cols) => {
+          // Column names written as a comment line, e.g. "# time thrust".
+          const cells = tokenize(topComment, delimiter).rows[0] ?? []
+          const looksLikeLabels = cells.every(
+            (c) => c !== '' && c.length <= 30 && !c.includes(':') && !isNumeric(c, decimal),
+          )
+          return cells.length === cols && looksLikeLabels ? cells : null
+        }
+      : undefined,
+  })
+  if (!core.ok) {
+    return core.reason === 'no-table'
+      ? fail('TEXT_NO_TABLE', { name })
+      : fail('TEXT_TOO_FEW_ROWS', { name, count: core.count })
   }
 
-  if (dataRows.length < 2) return fail('TEXT_TOO_FEW_ROWS', { name, count: dataRows.length })
-
-  const cellUnits = normalizeColumns(dataRows, decimal)
-  const columnCount = orientation === 'wide' ? (dataRows[0]?.length ?? 0) : located.cols
-
-  const unitsRow = orientation === 'long' ? located.units : null
-  const labels: string[] = []
-  for (let j = 0; j < columnCount; j++) {
-    const base = (header?.[j] ?? '').trim()
-    const label = base !== '' ? base : `Column ${j + 1}`
-    const unit = stripBrackets(unitsRow?.[j] ?? '') || cellUnits[j] || ''
-    labels.push(unit && !/[([]/.test(label) ? `${label} (${unit})` : label)
-  }
-
-  if (skippedLines > 0) diagnostics.push(makeDiagnostic('TEXT_LINES_SKIPPED', { name, count: skippedLines }))
-  if (decimal === ',') diagnostics.push(makeDiagnostic('TEXT_DECIMAL_COMMA', { name }))
-  if (orientation === 'wide') diagnostics.push(makeDiagnostic('TEXT_LAYOUT_TRANSPOSED', { name }))
-  if (!header) diagnostics.push(makeDiagnostic('TEXT_HEADER_ASSUMED', { name }))
-  if (located.blocks > 1) {
-    diagnostics.push(
-      makeDiagnostic('TEXT_MULTIPLE_BLOCKS', { name, count: located.blocks, rows: located.rows.length }),
-    )
-  }
-  if (ragged > 0) diagnostics.push(makeDiagnostic('TEXT_RAGGED_ROWS', { name, count: ragged }))
+  diagnostics.push(...tableDiagnostics(core, name, decimal))
 
   return {
     ok: true,
-    table: [labels, ...dataRows],
+    table: core.table,
     info: {
       encoding: decoded.encoding,
       delimiter,
       decimal,
-      orientation,
-      headerFound: header !== null,
-      unitsFound: unitsRow !== null,
-      skippedLines,
-      rowCount: dataRows.length,
-      columnCount,
+      orientation: core.orientation,
+      headerFound: core.headerFound,
+      unitsFound: core.unitsFound,
+      skippedLines: core.skippedLines,
+      rowCount: core.rowCount,
+      columnCount: core.columnCount,
     },
     diagnostics,
   }
