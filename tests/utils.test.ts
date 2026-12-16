@@ -52,9 +52,21 @@ describe('findIgnitionAndBurnout / autoTrimRange', () => {
     expect(findIgnitionAndBurnout(time, thrust)).toEqual({ ignition: 2, burnout: 3 })
   })
 
-  it('pads by 2 s and clamps to the recorded data', () => {
+  it('pads a short burn by half its length, clamped to the recorded data', () => {
+    // The burn lasts 1 s, so the padding is 0.5 s on each side (owner's rule, D-026).
     const { time, thrust } = makeBurn()
-    expect(autoTrimRange(time, thrust)).toEqual({ start: 0, end: 5 })
+    expect(autoTrimRange(time, thrust)).toEqual({ start: 1.5, end: 3.5 })
+  })
+
+  it('pads a long burn by 2 s, clamped to the recorded data', () => {
+    const time = Array.from({ length: 121 }, (_, i) => i / 10)
+    const thrust = time.map((_, i) => (i >= 40 && i < 100 ? 8 : 0))
+    const range = autoTrimRange(time, thrust)
+    expect(range?.start).toBeCloseTo(2, 9)
+    expect(range?.end).toBeCloseTo(11.9, 9)
+    // Near the ends of the recording the range stops at the recorded data.
+    const early = time.map((_, i) => (i >= 5 && i < 60 ? 8 : 0))
+    expect(autoTrimRange(time, early)?.start).toBe(0)
   })
 
   it('returns null for empty data', () => {

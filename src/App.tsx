@@ -11,7 +11,9 @@ import DiagnosticsPanel from './components/DiagnosticsPanel'
 import { makeDiagnostic, toDiagnostic } from './shared/errors'
 import type { Diagnostic } from './shared/errors'
 import type { ImportedFile, Test, TrimRange } from './types'
-import { countUpwardCrossings, autoTrimRange } from './utils'
+import { detectBurns } from './analysis/detectBurns'
+import { detectionDiagnostics } from './analysis/detectionMessages'
+import { autoTrimRange } from './utils'
 
 function App() {
   const [pendingFile, setPendingFile] = useState<ImportedFile | null>(null)
@@ -48,17 +50,16 @@ function App() {
   function handleMappingConfirm(test: Test, notices: Diagnostic[] = []) {
     setDiagnostics(notices)
     try {
-      const crossings = countUpwardCrossings(test.thrust)
-      if (crossings > 1) {
-        // Anomaly detected — force the trim tool before adding the test
+      const detection = detectBurns(test.time, test.thrust)
+      if (detection.burns.length > 1 || detection.notes.includes('PRE_IGNITION_SPIKE')) {
+        // Several burns or a spike before ignition — force the trim tool before adding the test
         setPendingTest(test)
         setPendingIsNew(true)
       } else {
-        // Clean test — silently auto-trim to [ignition - 2s, burnout + 2s]
+        // Clean test — silently auto-trim around the burn
         const auto = autoTrimRange(test.time, test.thrust)
-        if (auto === null) {
-          addDiagnostic(makeDiagnostic('DETECT_NO_BURN', { name: test.name }))
-        }
+        // Say why when no burn was found, or when the recording starts or ends in the burn.
+        for (const d of detectionDiagnostics(detection, test.name)) addDiagnostic(d)
         addTest({ ...test, trimRange: auto })
       }
       // Close the mapping wizard only once the test was handled successfully, so a
@@ -71,6 +72,11 @@ function App() {
 
   function handleMappingCancel() {
     setPendingFile(null)
+  }
+
+  // Closes the trim tool. A test that was waiting to be added is dropped; the user can import it again.
+  function handleTrimCancel() {
+    setPendingTest(null)
   }
 
   function handleTrimConfirm(trimRange: TrimRange) {
@@ -123,7 +129,9 @@ function App() {
               <TrimTool
                 test={pendingTest}
                 initialRange={pendingTest.trimRange}
+                isNew={pendingIsNew}
                 onConfirm={handleTrimConfirm}
+                onCancel={handleTrimCancel}
               />
             </ErrorBoundary>
           ) : activeTest ? (
@@ -143,7 +151,7 @@ function App() {
                 compact
                 title="The metrics panel stopped working"
               >
-                <MetricsPanel test={activeTest} />
+                <MetricsPanel test={activeTest} onChooseBurn={() => openManualTrim(activeTest)} />
               </ErrorBoundary>
             </div>
           ) : (
