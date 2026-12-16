@@ -1,4 +1,8 @@
 import { maxOf } from './shared/safeMath'
+import { DETECTION_DEFAULTS } from './analysis/constants'
+import { detectBurns, medianStep } from './analysis/detectBurns'
+import type { Burn, DetectionResult } from './analysis/detectBurns'
+import type { Test } from './types'
 
 // Counts only UPWARD crossings of a peak-thrust threshold (thrust rising from
 // below the threshold to at/above it). Downward crossings are intentionally
@@ -84,26 +88,34 @@ export function findIgnitionAndBurnout(
   return { ignition: time[ignitionIdx], burnout: time[burnoutIdx] }
 }
 
-// Builds an auto-trim range for a "clean" test (0 or 1 upward crossings):
-// [ignition - paddingSeconds, burnout + paddingSeconds], clamped to the
-// actual recorded data bounds. Returns null if ignition/burnout can't be
-// determined (e.g. thrust never reaches the threshold).
+// The trim range for one burn: [ignition - pad, burnout + pad], clamped to the recorded data.
+// The padding is at most paddingSeconds, and shorter for very short burns (half the burn
+// length, but never less than 10 samples), so a 0.3 s motor does not get 2 s on each side.
+export function rangeForBurn(
+  time: number[],
+  burn: Pick<Burn, 'ignition' | 'burnout'>,
+  paddingSeconds = DETECTION_DEFAULTS.paddingSec
+): { start: number; end: number } {
+  const duration = burn.burnout - burn.ignition
+  const pad = Math.min(paddingSeconds, Math.max(0.5 * duration, 10 * medianStep(time)))
+  return {
+    start: Math.max(time[0], burn.ignition - pad),
+    end: Math.min(time[time.length - 1], burn.burnout + pad),
+  }
+}
+
+// Builds an auto-trim range around the largest burn found by detectBurns(). Returns null
+// if no burn can be found (e.g. thrust never rises above the ignition threshold).
 export function autoTrimRange(
   time: number[],
   thrust: number[],
-  paddingSeconds = 2,
-  thresholdRatio = 0.05
+  paddingSeconds = DETECTION_DEFAULTS.paddingSec,
+  thresholdRatio = DETECTION_DEFAULTS.thresholdRatio
 ): { start: number; end: number } | null {
-  const result = findIgnitionAndBurnout(time, thrust, thresholdRatio)
-  if (!result) return null
-
-  const dataMin = time[0]
-  const dataMax = time[time.length - 1]
-
-  return {
-    start: Math.max(dataMin, result.ignition - paddingSeconds),
-    end: Math.min(dataMax, result.burnout + paddingSeconds),
-  }
+  const detection = detectBurns(time, thrust, { thresholdRatio })
+  const burn = detection.burns[detection.selected]
+  if (!burn) return null
+  return rangeForBurn(time, burn, paddingSeconds)
 }
 
 // Trapezoidal numerical integration of thrust over time -> Total Impulse (N·s)
@@ -202,58 +214,46 @@ export interface TestMetrics {
   motorDesignation: string
 }
 
-// Slices time/thrust down to exactly the ignition-to-burnout burn window
-// (using sustained-threshold ignition and simple last-above-threshold
-// burnout). This is distinct from the caller's trim range — trimming
-// controls what data EXISTS for the test (may include a few seconds of
-// padding for visual context); this window controls what data actually
-// COUNTS for burn-specific metrics like Total Impulse and Peak Thrust.
+// Slices time/thrust down to exactly the ignition-to-burnout burn window of the largest
+// burn found by detectBurns(). This is distinct from the caller's trim range: trimming
+// controls what data EXISTS for the test (it may include a few seconds of padding for
+// visual context); this window controls what data actually COUNTS for burn-specific
+// metrics like Total Impulse and Peak Thrust.
 export function getBurnWindow(
   time: number[],
   thrust: number[],
-  thresholdRatio = 0.05,
-  minDurationSeconds = 0.05
+  thresholdRatio = DETECTION_DEFAULTS.thresholdRatio,
+  minDurationSeconds = DETECTION_DEFAULTS.minSustainedSec
 ): { time: number[]; thrust: number[]; ignition: number; burnout: number } | null {
-  const ignition = findSustainedIgnition(time, thrust, thresholdRatio, minDurationSeconds)
-  if (ignition === null) return null
-
-  const peak = maxOf(thrust)
-  const threshold = thresholdRatio * peak
-
-  let burnoutIdx = -1
-  for (let i = thrust.length - 1; i >= 0; i--) {
-    if (thrust[i] >= threshold) {
-      burnoutIdx = i
-      break
-    }
-  }
-  if (burnoutIdx === -1) return null
-  const burnout = time[burnoutIdx]
-
-  const windowTime: number[] = []
-  const windowThrust: number[] = []
-  for (let i = 0; i < time.length; i++) {
-    if (time[i] >= ignition && time[i] <= burnout) {
-      windowTime.push(time[i])
-      windowThrust.push(thrust[i])
-    }
-  }
-
-  if (windowTime.length < 2) return null
-
-  return { time: windowTime, thrust: windowThrust, ignition, burnout }
+  const detection = detectBurns(time, thrust, { thresholdRatio, minSustainedSec: minDurationSeconds })
+  return windowOfBurn(time, thrust, detection.burns[detection.selected])
 }
 
-// Computes all V1 core metrics for a test's TRIMMED data (per SPEC.md §5
-// "Trim precedence"). Total Impulse and Peak Thrust are further restricted
-// to the ignition-to-burnout burn window within that trimmed data — see
-// getBurnWindow() — so padding seconds included by a trim do not skew them.
-// Returns null if metrics can't be meaningfully computed (e.g. thrust never
-// reaches the ignition threshold).
+function windowOfBurn(
+  time: number[],
+  thrust: number[],
+  burn: Burn | undefined
+): { time: number[]; thrust: number[]; ignition: number; burnout: number } | null {
+  if (!burn) return null
+  const windowTime = time.slice(burn.startIndex, burn.endIndex + 1)
+  const windowThrust = thrust.slice(burn.startIndex, burn.endIndex + 1)
+  if (windowTime.length < 2) return null
+  return { time: windowTime, thrust: windowThrust, ignition: burn.ignition, burnout: burn.burnout }
+}
+
+// Computes the core metrics from a test's TRIMMED data (per SPEC.md §5 "Trim precedence").
+// Total Impulse and Peak Thrust are further restricted to the ignition-to-burnout burn
+// window of the largest burn within that data — see getBurnWindow() — so padding seconds
+// included by a trim do not skew them. Returns null if metrics can't be meaningfully
+// computed (e.g. thrust never reaches the ignition threshold).
 export function computeMetrics(time: number[], thrust: number[]): TestMetrics | null {
+  return metricsFromDetection(time, thrust, detectBurns(time, thrust))
+}
+
+function metricsFromDetection(time: number[], thrust: number[], detection: DetectionResult): TestMetrics | null {
   if (time.length < 2) return null
 
-  const burnWindow = getBurnWindow(time, thrust)
+  const burnWindow = windowOfBurn(time, thrust, detection.burns[detection.selected])
   if (!burnWindow) return null
 
   const { time: burnWindowTime, thrust: burnWindowThrust, ignition, burnout } = burnWindow
@@ -275,4 +275,20 @@ export function computeMetrics(time: number[], thrust: number[]): TestMetrics | 
     motorClassification,
     motorDesignation,
   }
+}
+
+export interface TestAnalysis {
+  /** The test's trimmed data, which everything below was computed from. */
+  time: number[]
+  thrust: number[]
+  detection: DetectionResult
+  metrics: TestMetrics | null
+}
+
+// Trims a test, finds its burn(s) and computes the metrics, keeping the detection result
+// so callers can explain why metrics are missing or which burn was used.
+export function analyzeTest(test: Pick<Test, 'time' | 'thrust' | 'trimRange'>): TestAnalysis {
+  const { time, thrust } = applyTrim(test.time, test.thrust, test.trimRange)
+  const detection = detectBurns(time, thrust)
+  return { time, thrust, detection, metrics: metricsFromDetection(time, thrust, detection) }
 }

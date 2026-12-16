@@ -380,6 +380,54 @@ const CATALOGUE = defineCatalogue({
     message: '“{name}” never rises above the ignition threshold (5% of peak thrust), so it was added without a trim.',
     hint: 'Check the thrust column and its units. You can still trim the test manually.',
   },
+  DETECT_NO_DATA: {
+    severity: 'error',
+    title: 'No thrust data',
+    message: '“{name}” has no usable thrust values to analyse.',
+    hint: 'Check that the right column is the Thrust source and that the trim range is not empty.',
+  },
+  DETECT_FLAT: {
+    severity: 'error',
+    title: 'Thrust is flat',
+    message: 'The thrust in “{name}” never changes, so no burn can be found.',
+    hint: 'Check that the sensor was recording and that the right column is selected.',
+  },
+  DETECT_ONLY_SPIKES: {
+    severity: 'error',
+    title: 'Only short spikes found',
+    message: 'The thrust in “{name}” rises above the ignition threshold only in short spikes, not in a sustained burn.',
+    hint: 'Check the thrust column and its unit, or trim the test to the real burn.',
+  },
+  DETECT_BURN_TOO_SHORT: {
+    severity: 'error',
+    title: 'Burn is too short to measure',
+    message: 'The burn in “{name}” has fewer than 2 samples.',
+    hint: 'A recording with a higher sample rate is needed to measure it.',
+  },
+  DETECT_RECORDING_ENDS_IN_BURN: {
+    severity: 'warning',
+    title: 'Recording ends during the burn',
+    message: '“{name}” is still above the ignition threshold at its last sample, so burn time and impulse are underestimated.',
+    hint: 'Record a few seconds past burnout next time.',
+  },
+  DETECT_RECORDING_STARTS_IN_BURN: {
+    severity: 'warning',
+    title: 'Recording starts during the burn',
+    message: 'The thrust in “{name}” is already above the ignition threshold at its first sample, so the start of the burn is missing.',
+    hint: 'Start recording before ignition next time.',
+  },
+  DETECT_MULTIPLE_BURNS: {
+    severity: 'notice',
+    title: 'More than one burn found',
+    message: '“{name}” contains {count} separate burns. Burn {index}, the largest, is analysed.',
+    hint: 'Use Choose burn to analyse a different one.',
+  },
+  TRIM_MULTIPLE_BURNS: {
+    severity: 'notice',
+    title: 'More than one burn found',
+    message: 'Found {count} separate burns in this recording.',
+    hint: 'Pick the burn to analyse with the burn buttons, or drag the green lines.',
+  },
 
   // ---- Application-level ----
   APP_UNEXPECTED: {

@@ -1,0 +1,38 @@
+/* Trim tool: larger touch targets, keyboard focus, burn buttons and the action row. */
+.trim-chart-wrapper .trim-handle {
+  width: 24px;
+  margin-left: -12px;
+  touch-action: none;
+}
+.trim-chart-wrapper .trim-handle::before {
+  left: 11px;
+}
+.trim-chart-wrapper .trim-handle:focus-visible {
+  outline: 2px solid var(--accent, #6ea8ff);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+.trim-burns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.trim-burns button {
+  width: auto;
+  margin-top: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.trim-burns button[aria-pressed='true'] {
+  border-color: var(--accent, #6ea8ff);
+  color: var(--accent, #6ea8ff);
+}
+.trim-actions {
+  display: flex;
+  gap: 8px;
+}
+.trim-actions button {
+  flex: 1;
+  margin-top: 0;
+}
