@@ -7,6 +7,7 @@ import DiagnosticsPanel from './components/DiagnosticsPanel'
 import { makeDiagnostic } from './shared/errors'
 import type { Diagnostic } from './shared/errors'
 import { maxOf } from './shared/safeMath'
+import { downsampleView, MAX_PLOT_POINTS } from './analysis/downsample'
 import './trimTool.css'
 
 interface TrimToolProps {
@@ -81,9 +82,11 @@ export default function TrimTool({ test, initialRange, isNew = false, onConfirm,
   useEffect(() => {
     if (!plotRef.current) return
 
+    // Long recordings are thinned for drawing; the burn detection and metrics use every sample.
+    const shown = downsampleView(test.time, test.thrust, MAX_PLOT_POINTS)
     const trace: Partial<Plotly.PlotData> = {
-      x: test.time,
-      y: test.thrust,
+      x: shown.x,
+      y: shown.y,
       type: 'scatter',
       mode: 'lines',
       line: { color: '#6ea8ff', width: 2 },

@@ -79,6 +79,12 @@ const CATALOGUE = defineCatalogue({
     message: '“{name}” is {size}, which is more than the {limit} this app can read.',
     hint: 'Export a smaller range of the data, or split the file into parts.',
   },
+  FILE_LARGE_SLOW: {
+    severity: 'warning',
+    title: 'Large file',
+    message: '“{name}” is {size}, so importing it takes a little while.',
+    hint: 'You can cancel while it is being read. Cutting the recording down to the burn plus a few seconds either side makes everything faster.',
+  },
   EXCEL_NO_SHEETS: {
     severity: 'error',
     title: 'Workbook has no sheets',
